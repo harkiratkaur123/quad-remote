@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOU LOSE SUCKER !!!!!</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#07080a; --panel:#0e1013; --panel2:#121519; --line:#1f242b; --line2:#2a3039;
+    --text:#d7dde5; --dim:#6b7584; --acc:#ff6a00; --cyan:#00d8ff; --ok:#27e08a; --red:#ff2d2d;
+    --m1:#ff6a00; --m2:#00d8ff; --m3:#b26bff; --m4:#27e08a;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text); }
+  body {
+    font-family:"JetBrains Mono", ui-monospace, monospace; font-size:12px; min-height:100vh;
+    background:
+      linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px) 0 0/24px 24px,
+      linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px) 0 0/24px 24px,
+      radial-gradient(1200px 600px at 50% -10%, #12161c 0%, var(--bg) 60%);
+    display:flex; justify-content:center; padding:22px 12px 30px;
+  }
+  .wrap { width:min(980px, 100%); }
+
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+           border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px; }
+  .proj { color:var(--dim); letter-spacing:2px; font-size:10.5px; text-transform:uppercase; }
+  .proj b { color:var(--acc); font-weight:500; }
+  h1 { font-family:"Rajdhani", sans-serif; font-weight:700; font-size:44px; line-height:.95; margin:6px 0 2px;
+       letter-spacing:1px; color:#fff; }
+  h1 span { color:var(--acc); }
+  .sub { color:var(--dim); font-size:12px; }
+  .rev { text-align:right; color:var(--dim); font-size:10px; line-height:1.7; letter-spacing:1px; white-space:nowrap; }
+  .rev b { color:var(--text); font-weight:500; }
+
+  .grid { display:grid; grid-template-columns: 1fr 330px; gap:14px; align-items:start; }
+  @media (max-width: 860px) { .grid { grid-template-columns:1fr; } }
+
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:4px; position:relative; }
+  .ph { display:flex; justify-content:space-between; align-items:center; padding:8px 12px;
+        border-bottom:1px solid var(--line); font-size:10px; letter-spacing:2px; color:var(--dim); text-transform:uppercase; }
+  .ph b { color:var(--text); font-weight:500; }
+
+  /* viewport */
+  .view { position:relative; height:520px; overflow:hidden; background:#050607; cursor:grab; }
+  @media (max-width: 860px) { .view { height:400px; } }
+  .view:active { cursor:grabbing; }
+  .view canvas { display:block; }
+  .corner { position:absolute; width:16px; height:16px; border-color:var(--line2); border-style:solid; pointer-events:none; }
+  .tl { top:8px; left:8px; border-width:1px 0 0 1px; } .tr { top:8px; right:8px; border-width:1px 1px 0 0; }
+  .bl { bottom:8px; left:8px; border-width:0 0 1px 1px; } .br { bottom:8px; right:8px; border-width:0 1px 1px 0; }
+  .hud { position:absolute; font-size:10px; letter-spacing:1.5px; color:var(--dim); pointer-events:none; text-transform:uppercase; }
+  .hud.tlh { top:14px; left:18px; line-height:1.6; }
+  .hud.brh { bottom:14px; right:18px; text-align:right; line-height:1.6; }
+  .hud .live { color:var(--ok); } .hud .prev { color:var(--cyan); } .hud .off { color:var(--dim); }
+  .modes { position:absolute; top:12px; right:14px; display:flex; gap:0; border:1px solid var(--line2); border-radius:3px; overflow:hidden; }
+  .modes button { background:rgba(10,12,15,.85); color:var(--dim); border:0; border-right:1px solid var(--line2);
+    font:500 10px "JetBrains Mono", monospace; letter-spacing:1.2px; padding:6px 9px; cursor:pointer; }
+  .modes button:last-child { border-right:0; }
+  .modes button.on { color:#000; background:var(--acc); }
+  .callout { position:absolute; pointer-events:none; font-size:10px; letter-spacing:.8px; white-space:nowrap;
+    transform:translate(14px,-100%); padding:3px 7px 3px 8px; background:rgba(7,8,10,.82);
+    border:1px solid var(--line2); border-left:2px solid var(--c); color:var(--text); }
+  .callout::before { content:""; position:absolute; left:-15px; bottom:-1px; width:14px; height:1px; background:var(--c);
+    transform-origin:right; transform:rotate(-35deg) translate(1px,4px); }
+  .callout i { color:var(--dim); font-style:normal; }
+  .dim-lbl { position:absolute; pointer-events:none; font-size:10px; color:var(--cyan); letter-spacing:1px;
+    transform:translate(-50%,-50%); background:rgba(5,6,7,.8); padding:1px 5px; }
+  .specs { display:flex; flex-wrap:wrap; gap:0; border-top:1px solid var(--line); }
+  .specs div { flex:1 1 auto; padding:8px 12px; border-right:1px solid var(--line); font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .specs div:last-child { border-right:0; }
+  .specs b { display:block; color:var(--text); font-weight:500; margin-top:2px; letter-spacing:.5px; }
+
+  /* right column */
+  .tele { display:grid; grid-template-columns:repeat(3,1fr); }
+  .tele div { padding:10px 12px; border-right:1px solid var(--line); font-size:9.5px; letter-spacing:1.5px; color:var(--dim); }
+  .tele div:last-child { border-right:0; }
+  .tele b { display:flex; align-items:center; gap:6px; margin-top:4px; font-size:11.5px; color:var(--text); letter-spacing:.5px; font-weight:500; }
+  .led { width:7px; height:7px; border-radius:50%; background:#3a3f47; box-shadow:none; flex:none; }
+  .led.ok { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .led.mid { background:#ffb020; box-shadow:0 0 8px #ffb020; }
+  .led.bad { background:var(--red); box-shadow:0 0 8px var(--red); }
+  .led.cy { background:var(--cyan); box-shadow:0 0 8px var(--cyan); }
+
+  .ch { padding:12px 12px 10px; border-top:1px solid var(--line); }
+  .chtop { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .chname { display:flex; align-items:center; gap:8px; font-weight:700; letter-spacing:1px; font-size:12px; }
+  .chname .sw { width:3px; height:14px; background:var(--c); }
+  .chname small { color:var(--dim); font-weight:400; font-size:9.5px; letter-spacing:1px; }
+  .pct { font-family:"Rajdhani", sans-serif; font-size:24px; font-weight:600; color:#fff; line-height:1; }
+  .pct small { font-size:13px; color:var(--dim); }
+  .chdata { display:flex; justify-content:space-between; color:var(--dim); font-size:10px; letter-spacing:.8px; margin-top:6px; }
+  .chdata b { color:var(--text); font-weight:500; }
+  .ch.noesc { opacity:.45; }
+  .ch.noesc .chname small::after { content:"  ·  NO ESC"; color:var(--red); }
+  .ch.all { background:var(--panel2); }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:22px; background:transparent; margin:0; cursor:pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:0;
+    background:linear-gradient(90deg, var(--c) 0 var(--v,0%), #232830 var(--v,0%) 100%); }
+  input[type=range]::-moz-range-track { height:4px; background:#232830; }
+  input[type=range]::-moz-range-progress { height:4px; background:var(--c); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:10px; height:20px; margin-top:-8px;
+    background:#e9edf2; border:0; border-radius:1px; box-shadow:0 0 0 1px #000, 0 0 10px var(--c); }
+  input[type=range]::-moz-range-thumb { width:10px; height:20px; background:#e9edf2; border:0; border-radius:1px; }
+  input[type=range]:disabled { opacity:.35; cursor:not-allowed; }
+
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:12px; border-top:1px solid var(--line); }
+  .btn { font:700 15px "Rajdhani", sans-serif; letter-spacing:3px; padding:14px 10px; border-radius:3px; cursor:pointer;
+         text-transform:uppercase; transition:background .15s, color .15s, box-shadow .15s; }
+  #arm { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  #arm:hover:not(:disabled) { background:rgba(255,106,0,.1); }
+  #arm.on { background:var(--acc); color:#000; box-shadow:0 0 24px rgba(255,106,0,.35); }
+  #arm.pv.on { background:var(--cyan); border-color:var(--cyan); box-shadow:0 0 24px rgba(0,216,255,.3); }
+  #arm:disabled { cursor:default; }
+  #stop { color:#fff; border:1px solid #ff4a4a;
+    background: repeating-linear-gradient(-45deg, #c81414 0 10px, #a40f0f 10px 20px); }
+  #stop:hover { box-shadow:0 0 22px rgba(255,45,45,.45); }
+  .note { padding:10px 12px 12px; color:var(--dim); font-size:10px; line-height:1.6; border-top:1px solid var(--line); }
+  kbd { border:1px solid var(--line2); border-radius:2px; padding:0 4px; color:var(--text); font-family:inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="proj">Project <b>HK-QUAD-01</b> · Remote ESC test rig · DEL ⇄ DE</div>
+      <h1>YOU LOSE SUCKER <span>!!!!!</span></h1>
+      <div class="sub">( now ur paying for food )</div>
+    </div>
+    <div class="rev">
+      DWG <b>HK-Q01-ASM</b><br>
+      REV <b>C</b> · UNITS <b>MM</b><br>
+      DRAWN <b>H. KAUR</b>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- viewport -->
+    <div class="panel">
+      <div class="view" id="view">
+        <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+        <div class="hud tlh">Viewport · Perspective<br><span id="fps">— fps</span></div>
+        <div class="modes" id="modes">
+          <button data-m="shaded" class="on">SHADED</button>
+          <button data-m="edges">EDGES</button>
+          <button data-m="wire">WIRE</button>
+          <button data-m="xray">X-RAY</button>
+        </div>
+        <div class="hud brh"><span id="viewtag" class="off">● IDLE</span><br>LMB orbit · RMB pan · wheel zoom</div>
+      </div>
+      <div class="specs">
+        <div>MOTOR<b>A2212/13T 1000KV</b></div>
+        <div>PROP<b>1045 · 254mm</b></div>
+        <div>ESC<b>30A BLHC ×3</b></div>
+        <div>POWER<b>3S LiPo 2200</b></div>
+        <div>MCU<b>ESP32-WROOM</b></div>
+      </div>
+    </div>
+
+    <!-- controls -->
+    <div class="panel">
+      <div class="ph"><span>Telemetry</span><b id="clock">--:--:--</b></div>
+      <div class="tele">
+        <div>LINK<b><span class="led mid" id="netLed"></span><span id="net">connecting</span></b></div>
+        <div>ESP32<b><span class="led bad" id="droneLed"></span><span id="drone-st">offline</span></b></div>
+        <div>STATE<b><span class="led" id="armLed"></span><span id="armState">safe</span></b></div>
+      </div>
+
+      <div class="ch all" style="--c:#e9edf2">
+        <div class="chtop">
+          <div class="chname"><span class="sw"></span>MASTER <small>ALL CHANNELS</small></div>
+          <div class="pct"><span id="allPct">0</span><small>%</small></div>
+        </div>
+        <input id="all" type="range" min="0" max="100" value="0" disabled>
+      </div>
+      <div id="motors"></div>
+
+      <div class="actions">
+        <button class="btn" id="arm">START</button>
+        <button class="btn" id="stop">E-STOP</button>
+      </div>
+      <div class="note">
+        <kbd>SPACE</kbd> / <kbd>ESC</kbd> → E-STOP. Link loss or tab close → motors cut in 1.5 s.
+        Viewport rotors are driven by the µs values the ESP32 reports, not by the sliders. RPM estimated for 1000KV @ 11.1 V, loaded.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================= config =================
+const TOPIC_BASE = "harka-quad-7k3x9q";          // must match the ESP32 sketch
+const T_THROTTLE = TOPIC_BASE + "/throttle";
+const T_STATUS   = TOPIC_BASE + "/status";
+const MAX_US = 1400;                              // same cap as the sketch
+const MOTORS = [
+  { name:"M1", pos:"FRONT-L", dir:"CW",  color:"#ff6a00", x:-1, z:-1 },
+  { name:"M2", pos:"FRONT-R", dir:"CCW", color:"#00d8ff", x: 1, z:-1 },
+  { name:"M3", pos:"REAR-R",  dir:"CW",  color:"#b26bff", x: 1, z: 1 },
+  { name:"M4", pos:"REAR-L",  dir:"CCW", color:"#27e08a", x:-1, z: 1 },
+];
+
+// ================= UI =================
+const $ = id => document.getElementById(id);
+MOTORS.forEach((m, i) => {
+  const d = document.createElement("div");
+  d.className = "ch"; d.id = "card" + i; d.style.setProperty("--c", m.color);
+  d.innerHTML = `
+    <div class="chtop">
+      <div class="chname"><span class="sw"></span>${m.name} <small>${m.pos} · ${m.dir}</small></div>
+      <div class="pct"><span id="p${i}">0</span><small>%</small></div>
+    </div>
+    <input type="range" min="0" max="100" value="0" disabled id="s${i}">
+    <div class="chdata"><span>PWM <b id="u${i}">1000</b> µs</span><span>RPM <b id="r${i}">0</b></span></div>`;
+  $("motors").appendChild(d);
+});
+const sliders = MOTORS.map((_, i) => $("s" + i));
+const allSlider = $("all"), armBtn = $("arm"), stopBtn = $("stop");
+const paintFill = s => s.style.setProperty("--v", s.value + "%");
+
+let armed = false, preview = false, droneOnline = false, lastStatusAt = 0, hb = null;
+let reportedUs = [1000, 1000, 1000, 1000], presentMask = 0b1111;
+
+function led(id, cls) { $(id).className = "led " + (cls || ""); }
+function pcts() { return sliders.map(s => +s.value); }
+function payload() { return "ARM:" + pcts().join(","); }
+
+const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", {
+  clientId: "web-" + Math.random().toString(16).slice(2, 10), keepalive: 10, reconnectPeriod: 2000, clean: true
+});
+function send(msg) { if (client.connected && !preview) client.publish(T_THROTTLE, msg); }
+
+function updateUI() {
+  const running = armed || preview;
+  armBtn.disabled = running;
+  armBtn.classList.toggle("on", running);
+  armBtn.classList.toggle("pv", preview || (!droneOnline && !armed));
+  armBtn.textContent = armed ? "RUNNING" : preview ? "PREVIEW" : (droneOnline ? "START" : "PREVIEW");
+  [...sliders, allSlider].forEach(s => { s.disabled = !running; paintFill(s); });
+  $("armState").textContent = armed ? "live" : preview ? "sim" : "safe";
+  led("armLed", armed ? "ok" : preview ? "cy" : "");
+  MOTORS.forEach((_, i) => {
+    $("p" + i).textContent = sliders[i].value;
+    $("card" + i).classList.toggle("noesc", droneOnline && !(presentMask & (1 << i)));
+  });
+  $("allPct").textContent = allSlider.value;
+}
+
+function start() {
+  sliders.forEach(s => s.value = 0); allSlider.value = 0;
+  if (droneOnline) {
+    armed = true; preview = false;
+    send(payload());
+    clearInterval(hb); hb = setInterval(() => send(payload()), 300);   // heartbeat
+  } else {
+    preview = true;            // drone offline: simulate in the viewport only, nothing is sent
+  }
+  updateUI();
+}
+function stop() {
+  armed = false; preview = false; clearInterval(hb); hb = null;
+  sliders.forEach(s => s.value = 0); allSlider.value = 0;
+  if (client.connected) client.publish(T_THROTTLE, "STOP");
+  updateUI();
+}
+
+client.on("connect",   () => { $("net").textContent = "online"; led("netLed", "ok"); client.subscribe(T_STATUS); updateUI(); });
+client.on("reconnect", () => { $("net").textContent = "retry"; led("netLed", "mid"); });
+client.on("offline",   () => { $("net").textContent = "down"; led("netLed", "bad"); if (armed) stop(); });
+client.on("error",     e  => { $("net").textContent = "error"; led("netLed", "bad"); console.log(e); });
+
+client.on("message", (topic, buf) => {
+  if (topic !== T_STATUS) return;
+  const p = buf.toString().split(",");
+  if (p[0] === "online") {
+    const wasOnline = droneOnline;
+    droneOnline = true; lastStatusAt = Date.now();
+    $("drone-st").textContent = "online"; led("droneLed", "ok");
+    for (let i = 0; i < 4; i++) if (p[i + 1]) reportedUs[i] = +p[i + 1];
+    if (p[6] !== undefined) presentMask = +p[6];
+    if (!wasOnline && preview) stop();     // drone just came online: leave sim safely
+  } else {
+    droneOnline = false; $("drone-st").textContent = "offline"; led("droneLed", "bad");
+    if (armed) stop();
+  }
+  updateUI();
+});
+
+setInterval(() => {
+  if (droneOnline && Date.now() - lastStatusAt > 4000) {
+    droneOnline = false; $("drone-st").textContent = "offline"; led("droneLed", "bad");
+    if (armed) stop();
+    updateUI();
+  }
+  $("clock").textContent = new Date().toISOString().slice(11, 19) + "Z";
+}, 1000);
+
+sliders.forEach(s => s.addEventListener("input", () => { updateUI(); send(payload()); }));
+allSlider.addEventListener("input", () => { sliders.forEach(s => s.value = allSlider.value); updateUI(); send(payload()); });
+armBtn.addEventListener("click", start);
+stopBtn.addEventListener("click", stop);
+document.addEventListener("keydown", e => { if (e.code === "Space" || e.code === "Escape") { e.preventDefault(); stop(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden && (armed || preview)) stop(); });
+window.addEventListener("beforeunload", () => { if (client.connected) client.publish(T_THROTTLE, "STOP"); });
+
+// ================= procedural textures =================
+function canvasTex(w, h, draw, repeat = [1, 1]) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat);
+  t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return t;
+}
+// 2x2 twill carbon weave
+const carbonTex = canvasTex(256, 256, (g, w, h) => {
+  const n = 16, s = w / n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const horiz = ((x + y) >> 1) % 2 === 0;
+    const grd = horiz ? g.createLinearGradient(0, y * s, 0, y * s + s) : g.createLinearGradient(x * s, 0, x * s + s, 0);
+    grd.addColorStop(0, "#0c0c0d"); grd.addColorStop(.5, horiz ? "#3a3c40" : "#26282b"); grd.addColorStop(1, "#0c0c0d");
+    g.fillStyle = grd; g.fillRect(x * s, y * s, s, s);
+  }
+}, [3, 3]);
+// lathe-turned aluminium (circumferential streaks)
+const brushedTex = canvasTex(512, 256, (g, w, h) => {  // (roughness map: linear)
+  g.fillStyle = "#9a9a9a"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const y = Math.random() * h, v = 110 + Math.random() * 110 | 0;
+    g.fillStyle = `rgba(${v},${v},${v},${.15 + Math.random() * .25})`;
+    g.fillRect(0, y, w, Math.random() * 1.4);
+  }
+});
+brushedTex.encoding = THREE.LinearEncoding;
+function labelTex(lines, bg, fg, w = 512, h = 256, accent) {
+  return canvasTex(w, h, g => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    if (accent) { g.fillStyle = accent; g.fillRect(0, h - 26, w, 26); }
+    g.fillStyle = fg; g.textBaseline = "middle";
+    lines.forEach(([txt, size, y, weight = 700]) => { g.font = `${weight} ${size}px Arial, sans-serif`; g.fillText(txt, 28, y); });
+  });
+}
+
+// ================= scene =================
+const view = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x050607, 1);
+renderer.autoClear = false;
+view.insertBefore(renderer.domElement, view.firstChild);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x050607, 6, 14);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60);
+camera.position.set(2.3, 1.55, 2.5);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.07;
+controls.target.set(0, 0.16, 0);
+controls.minDistance = 0.8; controls.maxDistance = 8;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.6;
+
+const key = new THREE.DirectionalLight(0xfff4e8, 1.1);
+key.position.set(-2.2, 4.2, -2.6); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.radius = 4;
+Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 12 });
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x6fb6ff, 0.45); rim.position.set(3, 1.2, -1.5); scene.add(rim);
+const warm = new THREE.PointLight(0xff7a2a, 0.35, 6); warm.position.set(2, 0.6, 2.2); scene.add(warm);
+scene.add(new THREE.AmbientLight(0xffffff, 0.08));
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.55 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const g1 = new THREE.GridHelper(12, 120, 0x111418, 0x0c0e11); g1.position.y = 0.0005; scene.add(g1);
+const g2 = new THREE.GridHelper(12, 12, 0x1d2229, 0x1d2229); g2.position.y = 0.001; scene.add(g2);
+
+// ================= materials (PBR) =================
+const M = {
+  carbon: new THREE.MeshStandardMaterial({ map: carbonTex, color: 0xffffff, roughness: 0.55, metalness: 0.1 }),
+  alu:    new THREE.MeshStandardMaterial({ color: 0xd4d8dd, metalness: 1, roughness: 0.26, roughnessMap: brushedTex }),
+  aluDark:new THREE.MeshStandardMaterial({ color: 0x2b2d31, metalness: 0.9, roughness: 0.32 }),
+  anod:   new THREE.MeshStandardMaterial({ color: 0xc2410c, metalness: 0.85, roughness: 0.3 }),
+  steel:  new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 1, roughness: 0.18 }),
+  blackOx:new THREE.MeshStandardMaterial({ color: 0x111214, metalness: 0.7, roughness: 0.4 }),
+  copper: new THREE.MeshStandardMaterial({ color: 0xc46a2c, metalness: 1, roughness: 0.28 }),
+  lam:    new THREE.MeshStandardMaterial({ color: 0x3c4046, metalness: 0.85, roughness: 0.45 }),
+  brass:  new THREE.MeshStandardMaterial({ color: 0xd8b25a, metalness: 1, roughness: 0.22 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 0.9, metalness: 0 }),
+  pcb:    new THREE.MeshStandardMaterial({ color: 0x0b1a13, roughness: 0.55, metalness: 0.2 }),
+  chip:   new THREE.MeshStandardMaterial({ color: 0x0f0f10, roughness: 0.35, metalness: 0.2 }),
+  shield: new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.2, metalness: 1 }),
+  wireR:  new THREE.MeshStandardMaterial({ color: 0x9e1b1b, roughness: 0.5 }),
+  wireK:  new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 }),
+  wireY:  new THREE.MeshStandardMaterial({ color: 0xb8a024, roughness: 0.5 }),
+};
+const allMeshes = [];
+Object.values(M).forEach(m => m.envMapIntensity = 0.45);
+M.carbon.envMapIntensity = 0.18;
+function add(parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scl) {
+  const o = new THREE.Mesh(geo, mat);
+  o.position.set(...pos); o.rotation.set(...rot); if (scl) o.scale.set(...scl);
+  o.castShadow = o.receiveShadow = true; parent.add(o); allMeshes.push(o); return o;
+}
+const RB = (w, h, d, r = 0.01) => new THREE.RoundedBoxGeometry(w, h, d, 4, r);
+
+// ================= frame =================
+const quad = new THREE.Group(); scene.add(quad);
+const ARM = 1.05;                       // centre→motor; 2×ARM ≈ 450 mm diagonal (1 unit ≈ 214 mm)
+const PLATE_Y = 0.075;
+
+// bottom + top carbon plates (chamfered octagon via rounded box rotated)
+add(quad, RB(0.5, 0.014, 0.5, 0.006), M.carbon, [0, PLATE_Y, 0], [0, Math.PI / 4, 0]);
+add(quad, RB(0.42, 0.012, 0.42, 0.006), M.carbon, [0, PLATE_Y + 0.13, 0], [0, Math.PI / 4, 0]);
+// anodised standoffs + screws
+for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+  add(quad, new THREE.CylinderGeometry(0.013, 0.013, 0.118, 6), M.anod, [sx * 0.12, PLATE_Y + 0.066, sz * 0.12]);
+  add(quad, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 6), M.blackOx, [sx * 0.12, PLATE_Y + 0.14, sz * 0.12]);
+}
+// ESP32 dev board
+const esp = new THREE.Group(); esp.position.set(0, PLATE_Y + 0.03, 0); quad.add(esp);
+add(esp, RB(0.24, 0.008, 0.12, 0.003), M.pcb);
+add(esp, RB(0.085, 0.012, 0.078, 0.002), M.shield, [0.045, 0.01, 0]);
+add(esp, new THREE.BoxGeometry(0.02, 0.004, 0.06), M.pcb, [0.1, 0.008, 0]);            // antenna area
+add(esp, RB(0.026, 0.01, 0.034, 0.002), M.steel, [-0.112, 0.008, 0]);                  // usb
+for (let k = 0; k < 15; k++) for (const sz of [-1, 1])
+  add(esp, new THREE.BoxGeometry(0.006, 0.012, 0.006), M.brass, [-0.1 + k * 0.0135, -0.008, sz * 0.054]);
+add(esp, RB(0.03, 0.006, 0.03, 0.001), M.chip, [-0.04, 0.007, 0.02]);
+// MPU6050
+const mpu = new THREE.Group(); mpu.position.set(-0.03, PLATE_Y + 0.06, -0.0); quad.add(mpu);
+add(mpu, RB(0.056, 0.006, 0.044, 0.002), new THREE.MeshStandardMaterial({ color: 0x0d2f6b, roughness: .5 }));
+add(mpu, RB(0.016, 0.004, 0.016, 0.001), M.chip, [0, 0.005, 0]);
+// LiPo on top plate
+const lipoTex = labelTex([["3S LiPo", 58, 70], ["2200 mAh · 11.1 V · 25C", 34, 140, 500], ["⚠ HANDLE WITH CARE", 24, 200, 700]],
+                         "#141518", "#e8e8e8", 512, 256, "#ff6a00");
+const lipo = add(quad, RB(0.38, 0.1, 0.16, 0.018),
+  [M.rubber, M.rubber, M.rubber, M.rubber,
+   new THREE.MeshStandardMaterial({ map: lipoTex, roughness: .6 }), M.rubber],
+  [0, PLATE_Y + 0.19, 0]);
+lipo.material[0] = lipo.material[1] = lipo.material[2] = lipo.material[3] = lipo.material[5] =
+  new THREE.MeshStandardMaterial({ color: 0x141518, roughness: .6 });
+add(quad, new THREE.BoxGeometry(0.03, 0.105, 0.17), new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 1 }),
+    [0.08, PLATE_Y + 0.19, 0]);                                                         // strap
+add(quad, new THREE.BoxGeometry(0.03, 0.105, 0.17), new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 1 }),
+    [-0.08, PLATE_Y + 0.19, 0]);
+// XT60
+add(quad, RB(0.04, 0.03, 0.022, 0.004), new THREE.MeshStandardMaterial({ color: 0xd9b400, roughness: .45 }), [-0.24, PLATE_Y + 0.17, 0]);
+
+// ================= propeller geometry (lofted, twisted airfoil) =================
+function buildBlade(R, mirror) {
+  const ST = 28, PT = 14, pos = [], idx = [];
+  const k = 0.072;                                          // pitch / 2π  (≈ 4.5" pitch, scaled)
+  for (let i = 0; i <= ST; i++) {
+    const t = i / ST, r = 0.04 + t * (R - 0.04);
+    let chord = 0.045 + 0.06 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.55) - 0.05 * Math.pow(t, 3);
+    if (t > 0.93) chord *= Math.sqrt(Math.max(0.02, (1 - t) / 0.07));        // rounded tip
+    const thick = 0.012 * (1 - 0.75 * t) + 0.0015;
+    const twist = Math.atan(k / r);
+    const c = Math.cos(twist), s = Math.sin(twist);
+    for (let j = 0; j < PT; j++) {
+      const a = (j / PT) * Math.PI * 2;
+      const xc = Math.cos(a) * chord * 0.5;                                    // chordwise
+      const camber = 0.08 * chord * (1 - (xc / (chord * 0.5)) ** 2);
+      const yt = Math.sin(a) * thick * 0.5 * (0.6 + 0.4 * Math.cos(a) ** 2) + camber * 0.5;
+      const y = yt * c + xc * s;
+      let z = xc * c - yt * s;
+      if (mirror) z = -z;
+      pos.push(r, y, z);
+    }
+  }
+  for (let i = 0; i < ST; i++) for (let j = 0; j < PT; j++) {
+    const a = i * PT + j, b = i * PT + (j + 1) % PT, c2 = (i + 1) * PT + j, d = (i + 1) * PT + (j + 1) % PT;
+    if (mirror) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const R_PROP = 0.59;                                         // 254 mm prop in model units
+const bladeGeoCCW = buildBlade(R_PROP, false), bladeGeoCW = buildBlade(R_PROP, true);
+
+// blur disc texture (radial, streaky)
+const blurTex = canvasTex(256, 256, (g, w, h) => {
+  const cx = w / 2, cy = h / 2;
+  const rg = g.createRadialGradient(cx, cy, 10, cx, cy, w / 2);
+  rg.addColorStop(0, "rgba(255,255,255,0)"); rg.addColorStop(.18, "rgba(255,255,255,.55)");
+  rg.addColorStop(.8, "rgba(255,255,255,.35)"); rg.addColorStop(.97, "rgba(255,255,255,.12)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = rg; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(0,0,0,${Math.random() * .25})`; g.beginPath();
+    g.arc(cx, cy, 20 + Math.random() * 105, 0, Math.PI * 2); g.lineWidth = Math.random() * 2; g.stroke(); }
+});
+
+// ================= motors =================
+const rotors = [];
+const callouts = [];
+MOTORS.forEach((m, i) => {
+  const ang = Math.atan2(m.z, m.x);
+  const mx = Math.cos(ang) * ARM, mz = Math.sin(ang) * ARM;
+
+  // carbon arm (tapered by two boxes) + arm clamp
+  add(quad, RB(ARM - 0.1, 0.022, 0.07, 0.006), M.carbon, [mx * 0.52, PLATE_Y, mz * 0.52], [0, -ang, 0]);
+  // ESC heat-shrunk on arm
+  const escTex = labelTex([["30A", 80, 90], ["BLHeli ESC", 38, 170, 500]], "#0e2238", "#d8e6f5", 256, 256);
+  const escMat = new THREE.MeshStandardMaterial({ color: 0x15304f, roughness: .35 });
+  const e = add(quad, RB(0.15, 0.022, 0.05, 0.01),
+    [escMat, escMat, new THREE.MeshStandardMaterial({ map: escTex, roughness: .35 }), escMat, escMat, escMat],
+    [mx * 0.5, PLATE_Y + 0.022, mz * 0.5], [0, -ang, 0]);
+  // signal + phase wires along arm
+  [M.wireY, M.wireK, M.wireR].forEach((wm, k) =>
+    add(quad, new THREE.CylinderGeometry(0.0045, 0.0045, ARM * 0.36, 6), wm,
+        [mx * 0.75 + Math.sin(ang) * (k - 1) * 0.011, PLATE_Y + 0.018, mz * 0.75 - Math.cos(ang) * (k - 1) * 0.011],
+        [0, -ang, Math.PI / 2]));
+
+  const motor = new THREE.Group(); motor.position.set(mx, PLATE_Y + 0.011, mz); quad.add(motor);
+
+  // X mount
+  add(motor, RB(0.15, 0.008, 0.026, 0.003), M.aluDark, [0, 0.004, 0], [0, Math.PI / 4, 0]);
+  add(motor, RB(0.15, 0.008, 0.026, 0.003), M.aluDark, [0, 0.004, 0], [0, -Math.PI / 4, 0]);
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + k * Math.PI / 2;
+    add(motor, new THREE.CylinderGeometry(0.007, 0.007, 0.005, 6), M.blackOx, [Math.cos(a) * 0.062, 0.011, Math.sin(a) * 0.062]);
+  }
+  // base (black anodised stator housing, 27.5 mm Ø)
+  add(motor, new THREE.CylinderGeometry(0.06, 0.064, 0.026, 48), M.aluDark, [0, 0.021, 0]);
+  // stator: laminations + 12 copper-wound teeth visible in the air gap
+  add(motor, new THREE.CylinderGeometry(0.052, 0.052, 0.016, 36), M.lam, [0, 0.042, 0]);
+  for (let k = 0; k < 12; k++) {
+    const a = k * Math.PI / 6;
+    add(motor, RB(0.016, 0.016, 0.012, 0.004), M.copper, [Math.cos(a) * 0.05, 0.042, Math.sin(a) * 0.05], [0, -a, 0]);
+  }
+
+  // ---- rotating assembly ----
+  const spin = new THREE.Group(); spin.position.y = 0.05; motor.add(spin);
+  const bellSide = add(spin, new THREE.CylinderGeometry(0.064, 0.064, 0.05, 64, 1, true), M.alu, [0, 0.025, 0]);
+  bellSide.material = M.alu.clone(); bellSide.material.side = THREE.DoubleSide;
+  // accent anodised ring (per motor)
+  add(spin, new THREE.CylinderGeometry(0.0645, 0.0645, 0.008, 64),
+      new THREE.MeshStandardMaterial({ color: m.color, metalness: .8, roughness: .3 }), [0, 0.006, 0]);
+  // bell top with 3 cooling vents
+  const top = new THREE.Shape(); top.absarc(0, 0, 0.064, 0, Math.PI * 2, false);
+  for (let k = 0; k < 3; k++) {
+    const h = new THREE.Path(), a0 = k * 2.094 + 0.25, a1 = a0 + 1.35;
+    h.absarc(0, 0, 0.052, a0, a1, false); h.absarc(0, 0, 0.026, a1, a0, true); top.holes.push(h);
+  }
+  const topGeo = new THREE.ExtrudeGeometry(top, { depth: 0.006, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2, curveSegments: 48 });
+  topGeo.rotateX(-Math.PI / 2);
+  add(spin, topGeo, M.alu, [0, 0.05, 0]);
+  add(spin, new THREE.CylinderGeometry(0.004, 0.004, 0.12, 12), M.steel, [0, 0.085, 0]);          // 3.17 mm shaft
+  // prop adapter (collet + nut)
+  add(spin, new THREE.CylinderGeometry(0.02, 0.024, 0.02, 32), M.steel, [0, 0.066, 0]);
+  add(spin, new THREE.CylinderGeometry(0.018, 0.018, 0.008, 6), M.steel, [0, 0.112, 0]);
+  add(spin, new THREE.ConeGeometry(0.016, 0.035, 32), M.steel, [0, 0.133, 0]);
+
+  // propeller
+  const cw = m.dir === "CW";
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .42, metalness: .05, transparent: true, side: THREE.DoubleSide });
+  const prop = new THREE.Group(); prop.position.y = 0.09; spin.add(prop);
+  add(prop, new THREE.CylinderGeometry(0.026, 0.026, 0.018, 32), bladeMat);
+  for (let b = 0; b < 2; b++) {
+    const bg = new THREE.Group(); bg.rotation.y = b * Math.PI; prop.add(bg);
+    add(bg, cw ? bladeGeoCW : bladeGeoCCW, bladeMat);
+    // tip marking stripe
+    add(bg, new THREE.BoxGeometry(0.014, 0.0035, 0.034), new THREE.MeshStandardMaterial({ color: m.color, roughness: .5 }),
+        [R_PROP - 0.05, 0.004, 0], [0, 0, 0]);
+  }
+  const discMat = new THREE.MeshBasicMaterial({ map: blurTex, color: 0x5a5d63, transparent: true, opacity: 0,
+                                                depthWrite: false, side: THREE.DoubleSide });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(R_PROP, 64), discMat);
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05 + 0.09 + 0.004; motor.add(disc);
+  const ringMat = new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(R_PROP - 0.05, R_PROP - 0.03, 96), ringMat);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = disc.position.y + 0.001; motor.add(ring);
+
+  const c = document.createElement("div");
+  c.className = "callout"; c.style.setProperty("--c", m.color); view.appendChild(c);
+
+  rotors.push({ spin, bladeMat, discMat, ringMat, c, motor, dirSign: cw ? -1 : 1, angVel: 0, frac: 0, m });
+});
+
+// front marker
+add(quad, new THREE.ConeGeometry(0.025, 0.06, 3), new THREE.MeshStandardMaterial({ color: 0xff6a00, emissive: 0x401800 }),
+    [0, PLATE_Y + 0.012, -0.29], [-Math.PI / 2, 0, 0]);
+
+// ================= edge overlays for CAD modes =================
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x00d8ff, transparent: true, opacity: 0.55 });
+const edgeLines = [];
+allMeshes.forEach(o => {
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 28), edgeMat);
+  l.visible = false; o.add(l); edgeLines.push(l);
+});
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x0a3a4a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+const wireMat  = new THREE.MeshBasicMaterial({ color: 0x3d4652, wireframe: true });
+allMeshes.forEach(o => {
+  o.userData.mat = o.material;
+  (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.envMapIntensity !== undefined && m.envMapIntensity === 1) m.envMapIntensity = 0.45; });
+});
+let mode = "shaded";
+function setMode(md) {
+  mode = md;
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.m === md));
+  allMeshes.forEach(o => {
+    o.material = md === "xray" ? ghostMat : md === "wire" ? wireMat : o.userData.mat;
+    o.castShadow = md === "shaded" || md === "edges";
+  });
+  edgeLines.forEach(l => l.visible = md === "edges" || md === "xray");
+  edgeMat.opacity = md === "xray" ? 0.9 : 0.4;
+}
+document.querySelectorAll("#modes button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.m)));
+
+// ================= dimension line (motor-to-motor diagonal) =================
+const dimMat = new THREE.LineBasicMaterial({ color: 0x00d8ff, transparent: true, opacity: .7 });
+const p1 = new THREE.Vector3(-ARM * Math.SQRT1_2, 0.003, ARM * Math.SQRT1_2), p2 = new THREE.Vector3(ARM * Math.SQRT1_2, 0.003, -ARM * Math.SQRT1_2);
+const dimGeo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+scene.add(new THREE.Line(dimGeo, dimMat));
+[p1, p2].forEach(p => {
+  const t = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.018, 24), new THREE.MeshBasicMaterial({ color: 0x00d8ff }));
+  t.rotation.x = -Math.PI / 2; t.position.copy(p); scene.add(t);
+});
+const dimLbl = document.createElement("div"); dimLbl.className = "dim-lbl"; dimLbl.textContent = "⌀ 450.0 mm · WHEELBASE";
+view.appendChild(dimLbl);
+
+// ================= axis gizmo =================
+const gScene = new THREE.Scene(), gCam = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
+function axis(dir, color, label) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 8), mat); shaft.position.y = 0.45; g.add(shaft);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.25, 12), mat); tip.position.y = 1.0; g.add(tip);
+  const lt = canvasTex(64, 64, gg => { gg.fillStyle = "#" + color.toString(16).padStart(6, "0"); gg.font = "700 44px monospace";
+    gg.textAlign = "center"; gg.textBaseline = "middle"; gg.fillText(label, 32, 34); });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, depthTest: false })); sp.position.y = 1.38; sp.scale.set(.5, .5, 1); g.add(sp);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); gScene.add(g);
+}
+axis(new THREE.Vector3(1, 0, 0), 0xff3b3b, "X"); axis(new THREE.Vector3(0, 1, 0), 0x27e08a, "Y"); axis(new THREE.Vector3(0, 0, 1), 0x3b8bff, "Z");
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize); resize();
+
+// ================= loop =================
+const clock = new THREE.Clock(), tmp = new THREE.Vector3();
+const KV = 1000, VOLTS = 11.1, LOAD = 0.85;
+let fpsAcc = 0, fpsN = 0;
+
+function toScreen(v) {
+  tmp.copy(v).project(camera);
+  return [(tmp.x * .5 + .5) * view.clientWidth, (-tmp.y * .5 + .5) * view.clientHeight, tmp.z < 1];
+}
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $("fps").textContent = Math.round(fpsN / fpsAcc) + " fps"; fpsAcc = 0; fpsN = 0; }
+  let anySpin = false;
+
+  rotors.forEach((r, i) => {
+    let us;
+    if (armed && droneOnline) us = reportedUs[i];
+    else if (preview) us = 1000 + (+sliders[i].value / 100) * (MAX_US - 1000);
+    else us = 1000;
+    if (droneOnline && !(presentMask & (1 << i))) us = 1000;
+
+    const target = Math.max(0, (us - 1000) / 1000);
+    r.frac += (target - r.frac) * Math.min(1, dt * 3.5);           // rotor inertia
+    const rpm = Math.round(r.frac * KV * VOLTS * LOAD);
+
+    // on-screen angular speed: real rpm would strobe, so map to a readable range and blend to blur
+    const vis = r.frac > 0.002 ? 6 + (r.frac / 0.4) * 70 : 0;
+    r.angVel += (vis - r.angVel) * Math.min(1, dt * 2.5);
+    r.spin.rotation.y += r.angVel * r.dirSign * dt;
+    if (r.angVel > 0.3) anySpin = true;
+
+    const blur = Math.min(1, Math.max(0, (r.angVel - 14) / 40));
+    const shaded = mode === "shaded" || mode === "edges";
+    r.bladeMat.opacity = shaded ? 1 - blur * 0.9 : 1;
+    r.discMat.opacity = shaded ? blur * 0.55 : 0;
+    r.ringMat.opacity = blur * 0.6;
+
+    $("u" + i).textContent = Math.round(us);
+    $("r" + i).textContent = rpm.toLocaleString();
+
+    r.motor.getWorldPosition(tmp); tmp.y += 0.25;
+    const [x, y, vis2] = toScreen(tmp);
+    r.c.style.left = x + "px"; r.c.style.top = y + "px"; r.c.style.display = vis2 ? "block" : "none";
+    r.c.innerHTML = `${r.m.name} <i>${r.m.dir}</i> · ${rpm.toLocaleString()} <i>RPM</i> · ${Math.round(us)}<i>µs</i>`;
+  });
+
+  // subtle frame vibration under load
+  const avg = rotors.reduce((a, r) => a + r.frac, 0) / 4;
+  quad.position.y = anySpin ? (Math.random() - .5) * 0.0025 * avg * 6 : 0;
+  controls.autoRotate = !anySpin;
+
+  const vt = $("viewtag");
+  if (armed) { vt.textContent = "● LIVE · ESP32 TELEMETRY"; vt.className = "live"; }
+  else if (preview) { vt.textContent = "● SIMULATION · NO HARDWARE"; vt.className = "prev"; }
+  else { vt.textContent = "● IDLE"; vt.className = "off"; }
+
+  const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(.5); mid.y += 0.02;
+  const [dx, dy] = toScreen(mid); dimLbl.style.left = dx + "px"; dimLbl.style.top = dy + "px";
+
+  controls.update();
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setViewport(0, 0, w, h); renderer.setScissorTest(false); renderer.clear();
+  renderer.render(scene, camera);
+
+  // gizmo bottom-left
+  const gs = 90;
+  gCam.position.copy(camera.position).sub(controls.target).setLength(4); gCam.lookAt(0, 0, 0);
+  renderer.setScissorTest(true); renderer.setScissor(14, 14, gs, gs); renderer.setViewport(14, 14, gs, gs);
+  renderer.clearDepth(); renderer.render(gScene, gCam); renderer.setScissorTest(false);
+
+  requestAnimationFrame(animate);
+}
+setMode("shaded");
+animate();
+updateUI();
+</script>
+</body>
+</html>
